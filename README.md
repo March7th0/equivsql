@@ -1,0 +1,78 @@
+# EquivSQL
+
+> **DuckDB TPC-H 语义等价改写 · 12 个 3VL/NULL/重复行/空组对抗库 · 行级 `ddmin` 最小反例缩减 · 504 次双轨零回退实测**
+>
+> Counterexample-driven SQL semantic equivalence, adversarial 3VL/NULL/bag/empty-group testing, row-level `ddmin` counterexample shrinking, and DuckDB TPC-H speedup benchmark.
+
+---
+
+## 30 秒看懂结论 (TL;DR)
+
+SQL 优化改写最隐蔽的风险是 **「样本库幻觉（Sample-DB Illusion）」**：改写后的 SQL 在干净样本库（TPC-H `sf=0.05`）上**完全一致且更快**，却在遇到 `NULL` 外键、三值逻辑（`NOT IN` / `>= ALL`）、重复行扇出、空组（`0` vs `NULL`）、并列排序或边界日期时悄悄返回错误结果。
+
+EquivSQL 在 DuckDB 官方 TPC-H 模式之外构建了 **12 个确定性对抗边界库**，一旦改写出现语义分歧即用 **行级 `ddmin`** 缩减出几行最小反例表，量化对比三种反馈模式（`one-shot`、只看样本库的 `sample-test-feedback`、看最小反例表的 `cex-db-feedback`）。
+
+### 核心实测结果（504/504 次零回退试验，累计 `1,370,549` tokens，0 错误）
+
+#### Track 1 · `hard_nohint`（主实验：12 个零提示复杂 SQL 改写，`n=216`）
+
+| 反馈模式 | 干净 TPC-H 通过 | 12 库真等价 (Wilson 95% CI) | 样本库幻觉 | 几何平均加速比 | 均值 Token |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `one-shot` | 69/72 (95.8%) | 66/72 (91.7%) `[83.0%, 96.1%]` | 3/72 (4.2%) | 1.06× | 3,673 |
+| `sample-test-feedback` | 72/72 (100.0%) | 69/72 (95.8%) `[88.5%, 98.6%]` | **3/72 (4.2%)** | 1.16× | 2,937 |
+| **`cex-db-feedback`** | 72/72 (100.0%) | **72/72 (100.0%)** `[94.9%, 100.0%]` | **0/72 (0.0%)** | **1.21×** | 3,763 |
+
+- **只靠干净样本库无法消除幻觉**：`sample-test-feedback` 把干净 TPC-H 拉到 `100%`，但样本库幻觉仍停留在 **`3/72 (4.2%)`**（与 `one-shot` 完全一致）；接入 `ddmin` 最小反例表后，`cex-db-feedback` 达到 **`72/72 (100.0%)` 真等价（vs `one-shot`: `p = 0.02804`）、`0` 幻觉、且几何平均加速最高（`1.21×`）**。
+- **全量合并（Track 1 + Track 2，`n=504`）**：`cex-db-feedback` **`168/168 (100.0%)`** vs `one-shot` **`158/168 (94.0%)`**（Fisher 精确双侧检验 **`p = 1.702e-03`**），幻觉从 `5/168`（`one-shot`）和 `4/168`（`sample-test-feedback`）降至 **`0/168`**。
+
+#### Track 1 分模型配置拆解（`M4-low` 再次成为帕累托冠军）
+
+| 模型配置 | `one-shot` | `sample-test-feedback` | `cex-db-feedback` |
+| --- | ---: | ---: | ---: |
+| **`minimax-m4-low`** (`--effort low`) | 22/24 (91.7%, ill=2, `1,545` tok) | 22/24 (91.7%, ill=2, `1,671` tok) | **24/24 (100.0%, ill=0, `1,968` tok)** |
+| `minimax-m4-high` (`--effort high`) | 21/24 (87.5%, ill=1, `2,433` tok) | 23/24 (95.8%, ill=1, `2,143` tok) | 24/24 (100.0%, ill=0, `2,171` tok) |
+| `minimax-m3.1-flash` (`thinking`) | 23/24 (95.8%, ill=0, `7,041` tok) | 24/24 (100.0%, ill=0, `4,998` tok) | 24/24 (100.0%, ill=0, `7,149` tok) |
+
+> 与兄弟项目 `March7th0/mutkill`、`March7th0/faultforge` 一致：`MiniMax-M4 --effort low` 在 `cex-db-feedback` 上拿下 **24/24 (100%)、0 幻觉**，Token 仅为 `M3.1-Flash` 的 **1 / 3.63**（`1,968` vs `7,149`）！
+
+#### Track 2 · `hinted_control`（对照组：16 个显式提示 SQL 任务，`n=288`）
+
+- `one-shot`：`92/96 (95.8%)`, `ill=2/96 (2.1%)`, `spd=1.12×`, `1,980` avg tok
+- `sample-test-feedback`：`95/96 (99.0%)`, `ill=1/96 (1.0%)`, `spd=1.15×`, `2,009` avg tok
+- `cex-db-feedback`：`96/96 (100.0%)`, `ill=0/96 (0.0%)`, `spd=1.17×`, `2,508` avg tok
+
+> 离线双语交互式报告（含 **28 个 SQL 陷阱与 `ddmin` 缩减最小反例表浏览器**、柱状图与 Fisher 表）：[`benchmark/results/report.html`](benchmark/results/report.html)
+
+---
+
+## 诚实的方法论边界
+
+1. **严格的 `sample-test-feedback` 停机规则**：我们在发布前修正了早期的停机条件泄漏——在 `sample-test-feedback` 中，只要干净 TPC-H 样本库通过即立即停机交付（绝不偷看 12 个对抗库的结果），并移除了提示词中的边界暗示；`cex-db-feedback` 才接收真实对抗分歧与 `ddmin` 缩减反例表。
+2. **零静默回退**：`runner.py` 与 `verify_results.py` 硬性断言 `modelReplacement` 为空且 `turn_actual_models == turn_models`。
+3. **有限对抗库 ≠ 形式化证明**：12 个对抗边界库覆盖常见 3VL/NULL/重复行/空组/并列/边界日期/除零陷阱，但仍属于有限测试集，不构成一般 SQL 查询的数学完全等价证明。
+4. **Token 口径**：`total_tokens = input_tokens (300,395) + output_tokens (944,945) + cache_read_tokens (125,209)`。
+
+---
+
+## 快速复现与 CLI 使用
+
+```bash
+pip install -e ".[dev]"
+ruff check src tests benchmark
+pytest -q -W error                                # 33 tests (含 28 任务 DuckDB 双轨自审)
+python benchmark/verify_results.py --expected-min 504
+
+equivsql list-tasks
+equivsql verify hard_not_in_nested_part --mode naive
+equivsql verify hard_not_in_nested_part --mode golden
+equivsql report benchmark/results/results.json -o benchmark/results/report.html
+```
+
+---
+
+## 致谢与署名
+
+- 项目作者与维护：**March7th0**
+- 架构设计、独立审核与验证：**Antigravity（Gemini Neon）**
+- 基准执行引擎：**MiniMax Code**（`MiniMax-M3.1-Flash`、`MiniMax-M4` low/high effort）
+- 许可证：[MIT License](LICENSE)

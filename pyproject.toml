@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "equivsql"
+version = "0.1.0"
+description = "Counterexample-driven SQL semantic equivalence, 3VL/NULL/bag adversarial testing, ddmin row shrinking, and DuckDB TPC-H speedup benchmark."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=1.1",
+    "pytest>=8.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.6",
+    "hatchling>=1.20",
+    "editables>=0.5",
+]
+
+[project.scripts]
+equivsql = "equivsql.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/equivsql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/equivsql/report.py" = ["E501"]
+"src/equivsql/benchmark.py" = ["E501"]
+"src/equivsql/tasks.py" = ["E501"]
+"src/equivsql/adversarial.py" = ["E501"]
