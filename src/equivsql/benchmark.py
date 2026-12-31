@@ -1,4 +1,4 @@
-"""EquivSQL benchmark harness: 3 arms × 3 native configs × 16 TPC-H tasks × 2 repeats = 288 trials."""
+"""EquivSQL benchmark harness: 3 arms × 3 native configs × 28 dual-track TPC-H tasks × 2 repeats = 504 trials."""
 
 from __future__ import annotations
 
@@ -81,6 +81,11 @@ Fix the semantic bug while keeping the rewrite optimized, and output ONE ```sql 
 """
 
 
+def _safe_compact_json(tables: dict[str, list[list[Any]]], max_rows: int = 6) -> str:
+    clipped = {k: rows[:max_rows] for k, rows in tables.items()}
+    return json.dumps(clipped, ensure_ascii=False)
+
+
 def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -136,7 +141,7 @@ def _run_one_trial(
                 reason=last_ver.reason,
                 orig_rows=last_ver.orig_sample_rows,
                 cand_rows=last_ver.cand_sample_rows,
-                shrunk_json=json.dumps(last_ver.shrunk_tables, ensure_ascii=False)[:1800],
+                shrunk_json=_safe_compact_json(last_ver.shrunk_tables, max_rows=6),
             )
             use_session = session_id
 

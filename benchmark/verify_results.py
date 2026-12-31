@@ -30,28 +30,57 @@ def main() -> int:
         print(f"ERROR: expected >= {args.expected_min} trials, got {len(trials)}", file=sys.stderr)
         return 1
     seen: set[str] = set()
+    seen_cells: set[tuple[str, str, str, int]] = set()
     for t in trials:
         tid = str(t.get("trial_id", ""))
         if not tid or tid in seen:
             print(f"ERROR: duplicate/empty trial_id: {tid!r}", file=sys.stderr)
             return 1
         seen.add(tid)
-        if t.get("status") != "completed" or int(t.get("total_tokens", 0)) <= 0:
-            print(f"ERROR: invalid trial: {tid}", file=sys.stderr)
+        cell = (
+            str(t.get("config", "")),
+            str(t.get("task_id", "")),
+            str(t.get("arm", "")),
+            int(t.get("repeat", -1)),
+        )
+        if cell in seen_cells or not all(cell[:3]) or cell[3] <= 0:
+            print(f"ERROR: invalid or duplicate grid cell {cell!r} in {tid}", file=sys.stderr)
             return 1
-        tm = list(t.get("turn_models", []))
-        ta = list(t.get("turn_actual_models", []))
+        seen_cells.add(cell)
+        if t.get("status") != "completed":
+            print(f"ERROR: non-completed trial: {tid}", file=sys.stderr)
+            return 1
+        tin, tout, tcache, ttot = (
+            t.get("input_tokens"),
+            t.get("output_tokens"),
+            t.get("cache_read_tokens"),
+            t.get("total_tokens"),
+        )
+        if any(type(v) is not int or v < 0 for v in (tin, tout, tcache, ttot)) or ttot <= 0:
+            print(f"ERROR: invalid token types/values in {tid}", file=sys.stderr)
+            return 1
+        if tin + tout + tcache != ttot:
+            print(
+                f"ERROR: token arithmetic mismatch in {tid}: {tin}+{tout}+{tcache}!={ttot}",
+                file=sys.stderr,
+            )
+            return 1
+        tm = list(t.get("turn_models") or [])
+        ta = list(t.get("turn_actual_models") or [])
+        if not tm or not ta:
+            print(f"ERROR: missing turn model provenance in {tid}", file=sys.stderr)
+            return 1
         for m in tm:
             if not str(m).startswith("minimax/") or "custom_provider" in str(m):
                 print(f"ERROR: disallowed model {m!r} in {tid}", file=sys.stderr)
                 return 1
-        if ta and ta != tm:
+        if ta != tm:
             print(f"ERROR: silent fallback in {tid}: {tm} != {ta}", file=sys.stderr)
             return 1
     rec = compute_summary(trials)
     st = bundle.get("summary", {})
-    if rec["total_trials"] != st.get("total_trials") or rec["total_tokens"] != st.get("total_tokens"):
-        print("ERROR: summary mismatch", file=sys.stderr)
+    if rec != st:
+        print("ERROR: full summary mismatch between recomputed and stored bundle", file=sys.stderr)
         return 1
     print(f"VERIFY_RESULTS_OK trials={len(trials)} tokens={rec['total_tokens']}", flush=True)
     return 0

@@ -12,7 +12,7 @@ SQL 优化改写最隐蔽的风险是 **「样本库幻觉（Sample-DB Illusion�
 
 EquivSQL 在 DuckDB 官方 TPC-H 模式之外构建了 **12 个确定性对抗边界库**，一旦改写出现语义分歧即用 **行级 `ddmin`** 缩减出几行最小反例表，量化对比三种反馈模式（`one-shot`、只看样本库的 `sample-test-feedback`、看最小反例表的 `cex-db-feedback`）。
 
-### 核心实测结果（504/504 次零回退试验，累计 `1,370,549` tokens，0 错误）
+### 核心实测结果（504/504 次零回退试验，累计 `1,370,549` tokens，0 次基础设施/回退错误）
 
 #### Track 1 · `hard_nohint`（主实验：12 个零提示复杂 SQL 改写，`n=216`）
 
@@ -47,10 +47,11 @@ EquivSQL 在 DuckDB 官方 TPC-H 模式之外构建了 **12 个确定性对抗�
 
 ## 诚实的方法论边界
 
-1. **严格的 `sample-test-feedback` 停机规则**：我们在发布前修正了早期的停机条件泄漏——在 `sample-test-feedback` 中，只要干净 TPC-H 样本库通过即立即停机交付（绝不偷看 12 个对抗库的结果），并移除了提示词中的边界暗示；`cex-db-feedback` 才接收真实对抗分歧与 `ddmin` 缩减反例表。
-2. **零静默回退**：`runner.py` 与 `verify_results.py` 硬性断言 `modelReplacement` 为空且 `turn_actual_models == turn_models`。
-3. **有限对抗库 ≠ 形式化证明**：12 个对抗边界库覆盖常见 3VL/NULL/重复行/空组/并列/边界日期/除零陷阱，但仍属于有限测试集，不构成一般 SQL 查询的数学完全等价证明。
-4. **Token 口径**：`total_tokens = input_tokens (300,395) + output_tokens (944,945) + cache_read_tokens (125,209)`。
+1. **严格的 `sample-test-feedback` 停机规则**：我们在发布前修正了早期的停机条件泄漏——在 `sample-test-feedback` 中，只要干净 TPC-H 样本库通过即立即停机交付（绝不偷看 12 个对抗库的结果），并移除了任务级提示词中的边界暗示；`cex-db-feedback` 才接收真实对抗分歧与 `ddmin` 缩减反例表。
+2. **零静默回退与严格校验**：`runner.py` 与 `verify_results.py` 硬性断言 `modelReplacement` 为空、每轮 `turn_actual_models` 非空且严格等于 `turn_models`、Token 算术逐条精确相等、网格单元唯一无重复，并全量比对 `compute_summary(trials) == stored`。
+3. **同集反馈、轮次预算与聚类统计披露**：本轮 12 个对抗库同时用于 `cex-db-feedback` 反例反馈与最终评分（后续版本应引入独立 held-out 对抗库）；`one-shot` 为 `max_turns=1` 而反馈臂为 `max_turns=3`（因此提升同时包含多轮尝试预算）；`72`/`168` 条记录按任务与配置聚类且未做多重比较校正，Fisher p 值仅作探索性参考；本轮 `sample-test-feedback` 提示含 `speedup_x` 而 `cex-db-feedback` 不含。
+4. **有限对抗库 ≠ 形式化证明**：文中“12 库真等价”均指在 12 个确定性对抗边界库上未观察到分歧，不构成一般 SQL 查询的数学完全等价证明；速度测量（中位数 3 次）易受短查询噪声影响，未给出 CI。
+5. **Token 口径**：`total_tokens = input_tokens (300,395) + output_tokens (944,945) + cache_read_tokens (125,209)`，未按模型单价/缓存折扣折算美元。
 
 ---
 
