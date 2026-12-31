@@ -41,7 +41,8 @@ EquivSQL 在 DuckDB 官方 TPC-H 模式之外构建了 **12 个确定性对抗�
 - `sample-test-feedback`：`95/96 (99.0%)`, `ill=1/96 (1.0%)`, `spd=1.15×`, `2,009` avg tok
 - `cex-db-feedback`：`96/96 (100.0%)`, `ill=0/96 (0.0%)`, `spd=1.17×`, `2,508` avg tok
 
-> 离线双语交互式报告（含 **28 个 SQL 陷阱与 `ddmin` 缩减最小反例表浏览器**、柱状图与 Fisher 表）：[`benchmark/results/report.html`](benchmark/results/report.html)
+> **🌐 在线交互报告（GitHub Pages）**：[https://march7th0.github.io/equivsql/](https://march7th0.github.io/equivsql/)（含 **28 个 SQL 陷阱与 `ddmin` 缩减最小反例表浏览器**、柱状图与 Fisher 表）
+> 离线本地副本：[`benchmark/results/report.html`](benchmark/results/report.html)（克隆后双击打开；GitHub 网页直接点击仅显示源码） · 机器核验原始数据：[`benchmark/results/results.json`](benchmark/results/results.json)
 
 ---
 
