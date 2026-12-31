@@ -26,8 +26,11 @@ def main() -> int:
         return 1
     bundle = json.loads(args.results.read_text(encoding="utf-8"))
     trials = list(bundle.get("trials", []))
-    if len(trials) < args.expected_min:
-        print(f"ERROR: expected >= {args.expected_min} trials, got {len(trials)}", file=sys.stderr)
+    if int(bundle.get("error_count", -1)) != 0 or list(bundle.get("errors") or []):
+        print("ERROR: non-zero error_count or non-empty errors list", file=sys.stderr)
+        return 1
+    if len(trials) != args.expected_min or int(bundle.get("completed_trials", -1)) != len(trials):
+        print(f"ERROR: expected exact {args.expected_min} trials, got {len(trials)}", file=sys.stderr)
         return 1
     seen: set[str] = set()
     seen_cells: set[tuple[str, str, str, int]] = set()
@@ -64,6 +67,9 @@ def main() -> int:
                 f"ERROR: token arithmetic mismatch in {tid}: {tin}+{tout}+{tcache}!={ttot}",
                 file=sys.stderr,
             )
+            return 1
+        if bool(t.get("sample_db_illusion")) != (bool(t.get("sample_ok")) and not bool(t.get("equiv_ok"))):
+            print(f"ERROR: sample_db_illusion invariant mismatch in {tid}", file=sys.stderr)
             return 1
         tm = list(t.get("turn_models") or [])
         ta = list(t.get("turn_actual_models") or [])

@@ -22,8 +22,8 @@ EquivSQL 在 DuckDB 官方 TPC-H 模式之外构建了 **12 个确定性对抗�
 | `sample-test-feedback` | 72/72 (100.0%) | 69/72 (95.8%) `[88.5%, 98.6%]` | **3/72 (4.2%)** | 1.16× | 2,937 |
 | **`cex-db-feedback`** | 72/72 (100.0%) | **72/72 (100.0%)** `[94.9%, 100.0%]` | **0/72 (0.0%)** | **1.21×** | 3,763 |
 
-- **只靠干净样本库无法消除幻觉**：`sample-test-feedback` 把干净 TPC-H 拉到 `100%`，但样本库幻觉仍停留在 **`3/72 (4.2%)`**（与 `one-shot` 完全一致）；接入 `ddmin` 最小反例表后，`cex-db-feedback` 达到 **`72/72 (100.0%)` 真等价（vs `one-shot`: `p = 0.02804`）、`0` 幻觉、且几何平均加速最高（`1.21×`）**。
-- **全量合并（Track 1 + Track 2，`n=504`）**：`cex-db-feedback` **`168/168 (100.0%)`** vs `one-shot` **`158/168 (94.0%)`**（Fisher 精确双侧检验 **`p = 1.702e-03`**），幻觉从 `5/168`（`one-shot`）和 `4/168`（`sample-test-feedback`）降至 **`0/168`**。
+- **只靠干净样本库无法消除幻觉**：`sample-test-feedback` 把干净 TPC-H 拉到 `100%`，但样本库幻觉仍停留在 **`3/72 (4.2%)`**（与 `one-shot` 完全一致）；接入 `ddmin` 最小反例表后，`cex-db-feedback` 达到 **`72/72 (100.0%)` 真等价（vs `one-shot`: `p = 0.02804`；vs `sample-test-feedback`: `p = 0.2448` ns，受限于 `n=72` 功效）、`0` 幻觉、且几何平均加速最高（`1.21×`；注：仅在各臂 `equiv_ok` 子集 `66/69/72` 上计算，存在幸存者偏差）**。
+- **全量合并（Track 1 + Track 2，`n=504`）**：`cex-db-feedback` **`168/168 (100.0%)`** vs `one-shot` **`158/168 (94.0%)`**（Fisher 双侧 **`p = 1.702e-03`**；vs `sample-test-feedback`: **`p = 0.1228`** ns），幻觉从 `5/168`（`one-shot`）和 `4/168`（`sample-test-feedback`）降至 **`0/168`**（合并幻觉 `cex` vs `one-shot`: `p = 0.0606` ns；且 `one-shot` Track 1 的 6 次失败中含 3 次非幻觉失败）。
 
 #### Track 1 分模型配置拆解（`M4-low` 再次成为帕累托冠军）
 
@@ -33,7 +33,7 @@ EquivSQL 在 DuckDB 官方 TPC-H 模式之外构建了 **12 个确定性对抗�
 | `minimax-m4-high` (`--effort high`) | 21/24 (87.5%, ill=1, `2,433` tok) | 23/24 (95.8%, ill=1, `2,143` tok) | 24/24 (100.0%, ill=0, `2,171` tok) |
 | `minimax-m3.1-flash` (`thinking`) | 23/24 (95.8%, ill=0, `7,041` tok) | 24/24 (100.0%, ill=0, `4,998` tok) | 24/24 (100.0%, ill=0, `7,149` tok) |
 
-> 与兄弟项目 `March7th0/mutkill`、`March7th0/faultforge` 一致：`MiniMax-M4 --effort low` 在 `cex-db-feedback` 上拿下 **24/24 (100%)、0 幻觉**，Token 仅为 `M3.1-Flash` 的 **1 / 3.63**（`1,968` vs `7,149`）！
+> 与兄弟项目 `March7th0/mutkill`、`March7th0/faultforge` 一致：`MiniMax-M4 --effort low` **在 `cex-db-feedback` 下**拿下 **24/24 (100%)、0 幻觉**，Token 仅为 `M3.1-Flash` 的 **1 / 3.63**（`1,968` vs `7,149`）（注：零反馈 `one-shot` 与 `sample-test-feedback` 下则是 `M3.1-Flash` 正确率略高：`23/24, 24/24` vs `22/24, 22/24`）。
 
 #### Track 2 · `hinted_control`（对照组：16 个显式提示 SQL 任务，`n=288`）
 

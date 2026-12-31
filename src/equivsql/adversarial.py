@@ -282,7 +282,7 @@ ADVERSARIAL_DBS: tuple[MiniDB, ...] = _build_all()
 def load_minidb(tables: dict[str, list[tuple[Any, ...]]]) -> duckdb.DuckDBPyConnection:
     """Create an in-memory DuckDB populated with `tables` on the exact TPC-H schema."""
 
-    con = duckdb.connect(":memory:")
+    con = duckdb.connect(":memory:", config={"enable_external_access": False})
     con.execute(_SCHEMA_DDL)
     for tname, rows in tables.items():
         if not rows:
