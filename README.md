@@ -4,9 +4,20 @@
 >
 > Counterexample-driven SQL semantic equivalence, adversarial 3VL/NULL/bag/empty-group testing, row-level `ddmin` counterexample shrinking, and DuckDB TPC-H speedup benchmark.
 
+- **🌐 在线交互报告（GitHub Pages）**：[https://march7th0.github.io/equivsql/](https://march7th0.github.io/equivsql/)（离线零 CDN）
+
 ---
 
-## 30 秒看懂结论 (TL;DR)
+## 30 秒看懂：它是什么、不是什么、有什么用
+
+- **它是什么**：
+  让 AI 优化 SQL 查询时，最坑的是**「样本库幻觉」**：新 SQL 在测试库上跑得又快结果又对，一上线遇到空值（`NULL`）、重复行或空分组就悄悄算错账。**EquivSQL** 在 DuckDB 里建了 12 个专门“找茬”的对抗边界库，一旦算错就用 `ddmin` 自动缩减出几行**最小反例表**喂回给 AI，实测 **504 局**看反例表能不能把幻觉清零。
+- **它不是什么**：
+  它**不是**生产数据库查询优化器，也不是替代 DBA 审计的工具。
+- **它有什么用**：
+  证明了“只用干净样本库复测，幻觉率仍停在 **`4.2%`**；把几行最小反例表喂回去，真等价率冲到 **`100% (72/72)`**、幻觉清零、还能保持 **`1.21×`** 加速”。
+
+## 详情与核心实测结果 (TL;DR)
 
 SQL 优化改写最隐蔽的风险是 **「样本库幻觉（Sample-DB Illusion）」**：改写后的 SQL 在干净样本库（TPC-H `sf=0.05`）上**完全一致且更快**，却在遇到 `NULL` 外键、三值逻辑（`NOT IN` / `>= ALL`）、重复行扇出、空组（`0` vs `NULL`）、并列排序或边界日期时悄悄返回错误结果。
 
